@@ -6,12 +6,20 @@ Python standard library only.
 
 import hashlib
 import os
+import re
+import sys
+import unicodedata
 
 ENTRY = (
-    "My Wi-Fi has full bars and the spine of a wet noodle \u2014 "
-    "it dies the moment I join a call, then comes back just to watch "
-    "the buffering wheel spin."
+    "My Wi-Fi brags full bars, then dies the second I join a call \u2014 "
+    "a coward in a router costume that only returns to watch the "
+    "buffering wheel spin."
 )
+
+
+def log(message: str) -> None:
+    """Progress notes to stderr; stdout stays clean for the result line."""
+    print(f"[roast] {message}", file=sys.stderr)
 
 
 def main() -> None:
@@ -24,13 +32,27 @@ def main() -> None:
         raise ValueError(f"entry must be 1-180 characters, got {len(text)}")
     if "\n" in text or "\r" in text:
         raise ValueError("entry must be a single line")
-    if "  " in text:
-        raise ValueError("entry must not contain double spaces")
+    # No run of two or more whitespace characters anywhere — catches
+    # double spaces as well as tabs or mixed whitespace the literal
+    # "  " check would miss.
+    if re.search(r"\s{2,}", text):
+        raise ValueError("entry must not contain consecutive whitespace")
+    # No control characters: the gate scores plain UTF-8 text, and a
+    # stray control byte would corrupt the line on disk.
+    if any(unicodedata.category(ch) == "Cc" for ch in text):
+        raise ValueError("entry must not contain control characters")
+    # The roast has to name its target: a line about anything else
+    # loses to any roast of a Wi-Fi network.
+    lowered = text.lower()
+    if "wi-fi" not in lowered and "wifi" not in lowered:
+        raise ValueError("entry must roast the Wi-Fi by name")
+    log(f"validated: {len(text)} chars, single line, names the Wi-Fi")
     out_dir = os.environ.get("MAKEFUN_OUTPUT", "/output")
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, "entry.txt")
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
+    log(f"wrote {path}")
     # Read-back check: what landed on disk must be exactly the validated
     # line, byte for byte.
     with open(path, encoding="utf-8") as f:
